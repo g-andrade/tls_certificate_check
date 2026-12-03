@@ -44,7 +44,7 @@ rebar.config
 ``` erlang
 {deps, [
     % [...]
-    {tls_certificate_check, "~> 1.36"}
+    {tls_certificate_check, "~> 1.37"}
 ]}.
 ```
 
@@ -77,7 +77,7 @@ mix.exs
   defp deps do
     [
       # [...]
-      {:tls_certificate_check, "~> 1.36"}
+      {:tls_certificate_check, "~> 1.37"}
     ]
   end
 ```
