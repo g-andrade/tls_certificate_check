@@ -5,6 +5,21 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](http://keepachangelog.com/en/1.0.0/)
 and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+
+- module with bundled CAs to latest as of 2026/12/03, 04:12 UTC
+(source: https://curl.se/ca/cacert.pem)
+
+### Removed
+
+- [certificate authority] Buypass Class 2 Root CA
+- [certificate authority] Buypass Class 3 Root CA
+- [certificate authority] Certigna Root CA
+- [certificate authority] quovadis root ca 1 g3
+- [certificate authority] quovadis root ca 3 g3
+
 ## [1.36.0] - 2026-10-20
 
 ### Changed
