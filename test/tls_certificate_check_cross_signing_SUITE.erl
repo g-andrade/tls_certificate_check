@@ -21,6 +21,10 @@
 -module(tls_certificate_check_cross_signing_SUITE).
 -compile(export_all).
 
+-include_lib("common_test/include/ct.hrl").
+-include_lib("public_key/include/public_key.hrl").
+-include_lib("stdlib/include/assert.hrl").
+
 %% ------------------------------------------------------------------
 %% Macros
 %% ------------------------------------------------------------------
@@ -43,6 +47,8 @@ test_names() ->
     [
         good_chain_with_expired_root_test,
         bad_chain_with_expired_root_test,
+        redated_expired_root_test,
+        root_from_before_2000_test,
         cross_signing_with_one_recognized_ca_test,
         cross_signing_with_one_other_recognized_ca_test
     ].
@@ -104,6 +110,40 @@ bad_chain_with_expired_root_test(_Config) ->
 % -ifdef(EXPIRED_CAs_ARE_CONSIDERED_VALID)
 -endif.
 
+redated_expired_root_test(Config) ->
+    % Anyone can change the dates in a copy of an expired root. That breaks its
+    % signature, but `ssl' doesn't check the signature of a trusted root.
+    [ExpiredCA] = read_certificates("CA_stores/bad_ca_store_for_expiry.pem"),
+    RedatedCA = set_validity(ExpiredCA, "200101000000Z", "491231235959Z"),
+    RedatedPem = public_key:pem_encode([{'Certificate', RedatedCA, not_encrypted}]),
+
+    ChainPath = filename:join(?config(priv_dir, Config), "redated_expired_root_chain.pem"),
+    {ok, ChainPem} = file:read_file(
+        filename:join(?PEMS_PATH, "certificate_chains/localhost_chain_for_expiry.pem")
+    ),
+    ok = file:write_file(ChainPath, [ChainPem, RedatedPem]),
+
+    tls_certificate_check_test_utils:connect(
+        ?PEMS_PATH,
+        "bad_ca_store_for_expiry.pem",
+        chain,
+        ChainPath,
+        fun(Result) -> ?assertMatch({error, {tls_alert, _}}, Result) end
+    ).
+
+root_from_before_2000_test(_Config) ->
+    [CA] = read_certificates("CA_stores/ca_store1_for_cross_signing.pem"),
+    [_Leaf, _Intermediate, CrossSignedCA] =
+        read_certificates("certificate_chains/localhost_chain_for_expiry.pem"),
+
+    ok = tls_certificate_check:override_trusted_authorities([
+        set_validity(CA, "980901120000Z", "491231235959Z")
+    ]),
+    ?assertEqual(
+        {trusted_ca, CrossSignedCA},
+        tls_certificate_check_shared_state:find_trusted_authority([CrossSignedCA])
+    ).
+
 cross_signing_with_one_recognized_ca_test(_Config) ->
     tls_certificate_check_test_utils:connect(
         ?PEMS_PATH,
@@ -133,3 +173,23 @@ cross_signing_with_one_other_recognized_ca_test(_Config) ->
 
 % -ifdef(FLAKY_CROSS_SIGNING_VALIDATION)
 -endif.
+
+%% ------------------------------------------------------------------
+%% Internal
+%% ------------------------------------------------------------------
+
+read_certificates(Path) ->
+    {ok, Pem} = file:read_file(filename:join(?PEMS_PATH, Path)),
+    [Der || {'Certificate', Der, not_encrypted} <- public_key:pem_decode(Pem)].
+
+set_validity(Der, NotBefore, NotAfter) ->
+    Certificate = public_key:pkix_decode_cert(Der, otp),
+    #'OTPCertificate'{tbsCertificate = TbsCertificate} = Certificate,
+    Validity = #'Validity'{notBefore = {utcTime, NotBefore}, notAfter = {utcTime, NotAfter}},
+    public_key:pkix_encode(
+        'OTPCertificate',
+        Certificate#'OTPCertificate'{
+            tbsCertificate = TbsCertificate#'OTPTBSCertificate'{validity = Validity}
+        },
+        otp
+    ).
