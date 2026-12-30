@@ -23,7 +23,6 @@
 -behaviour(gen_server).
 
 -include_lib("kernel/include/logger.hrl").
--include_lib("public_key/include/OTP-PUB-KEY.hrl").
 -include_lib("public_key/include/public_key.hrl").
 -include_lib("stdlib/include/ms_transform.hrl").
 
@@ -136,10 +135,11 @@
 
 -record(shared_state, {
     authoritative_certificate_values :: [public_key:der_encoded(), ...],
-    trusted_public_keys :: #{public_key_info() := []}
+    trusted_public_keys :: #{public_key_info() := [certificate_validity(), ...]}
 }).
 
 -type public_key_info() :: #'OTPSubjectPublicKeyInfo'{}.
+-type certificate_validity() :: #'Validity'{}.
 
 %% ------------------------------------------------------------------
 %% API Function Definitions
@@ -467,8 +467,8 @@ trusted_public_keys(AuthoritativeCertificateValues) ->
         fun(CertificateValue, Acc) ->
             DecodedCertificateValue = public_key:pkix_decode_cert(CertificateValue, otp),
             #'OTPCertificate'{tbsCertificate = TbsCertificate} = DecodedCertificateValue,
-            #'OTPTBSCertificate'{subjectPublicKeyInfo = PKI} = TbsCertificate,
-            maps:put(PKI, [], Acc)
+            #'OTPTBSCertificate'{subjectPublicKeyInfo = PKI, validity = Validity} = TbsCertificate,
+            maps:update_with(PKI, fun(Others) -> [Validity | Others] end, [Validity], Acc)
         end,
         #{},
         AuthoritativeCertificateValues
@@ -614,7 +614,7 @@ find_trusted_authority_recur(
 
     case
         is_certificate_valid(Validity, Now) andalso
-            maps:is_key(PublicKeyInfo, TrustedPublicKeys)
+            is_public_key_trusted(PublicKeyInfo, Now, TrustedPublicKeys)
     of
         true ->
             {trusted_ca, EncodedCertificate};
@@ -624,11 +624,22 @@ find_trusted_authority_recur(
 find_trusted_authority_recur([], _Now, _TrustedPublicKeys) ->
     unknown_ca.
 
+is_public_key_trusted(PublicKeyInfo, Now, TrustedPublicKeys) ->
+    % `ssl' doesn't check the signature of the certificate that we return as trusted,
+    % so its validity is whatever the peer wrote in it. Go by the validity in our store.
+    lists:any(
+        fun(Validity) -> is_certificate_valid(Validity, Now) end,
+        maps:get(PublicKeyInfo, TrustedPublicKeys, [])
+    ).
+
 is_certificate_valid(Validity, Now) ->
     #'Validity'{notBefore = NotBefore, notAfter = NotAfter} = Validity,
     compare_certificate_timestamps(NotAfter, Now) =/= lesser andalso
         compare_certificate_timestamps(NotBefore, Now) =/= greater.
 
+compare_certificate_timestamps({utcTime, [Decade | _] = String}, Now) when Decade >= $5 ->
+    % https://datatracker.ietf.org/doc/html/rfc5280#section-4.1.2.5.1
+    compare_certificate_timestamps_recur("19" ++ String, Now);
 compare_certificate_timestamps({utcTime, String}, Now) ->
     compare_certificate_timestamps_recur("20" ++ String, Now);
 compare_certificate_timestamps({generalTime, String}, Now) ->
