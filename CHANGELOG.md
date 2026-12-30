@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](http://keepachangelog.com/en/1.0.0/)
 and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- wrong trust in expired CAs with dates modified to pass (thanks
+  https://github.com/rubas)
+- validation of certificate dates set between 1950 and 1999 (thanks rubas)
+
 ## [1.37.0] - 2026-12-03
 
 ### Changed
