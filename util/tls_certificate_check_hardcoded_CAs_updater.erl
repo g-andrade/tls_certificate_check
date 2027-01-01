@@ -178,8 +178,6 @@ generate_code(#{
     encoded_authorities := EncodedAuthorities,
     output_module_name := OutputModuleName
 }) ->
-    {{CurrentYear, _, _}, {_, _, _}} = calendar:local_time(),
-    CopyrightYearString = copyright_year_string(CurrentYear),
     % AuthoritativePKIs = authoritative_pkis(AuthoritativeCertificateValues),
     EncodedAuthoritiesFormattedString = format_encoded_authorities(
         _Indentation = "    ",
@@ -188,7 +186,7 @@ generate_code(#{
 
     io_lib:format(
         "%%% % @noformat\n"
-        "%% Copyright (c) ~s Guilherme Andrade\n"
+        "%% Copyright (c) Guilherme Andrade\n"
         "%%\n"
         "%% Permission is hereby granted, free of charge, to any person obtaining a\n"
         "%% copy  of this software and associated documentation files (the \"Software\"),\n"
@@ -264,22 +262,12 @@ generate_code(#{
         "~ts",
 
         [
-            CopyrightYearString,
             OutputModuleName,
             AuthoritiesSource,
             format_date(AuthoritiesDate),
             EncodedAuthoritiesFormattedString
         ]
     ).
-
-copyright_year_string(CurrentYear) when
-    CurrentYear > 2021
-->
-    io_lib:format("2021-~b", [CurrentYear]);
-copyright_year_string(CurrentYear) when
-    CurrentYear =:= 2021
-->
-    "2021".
 
 format_encoded_authorities(BaseIndentation, EncodedAuthorities) ->
     AllLines = string:split(EncodedAuthorities, "\n", all),
